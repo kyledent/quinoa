@@ -660,6 +660,7 @@ namespace {
         Parameters m_parameters{};
         Memoizer m_memoizer{};
         SpanContiguous<Vec<f64, 2>> m_fitting_ranges{};
+        SpanContiguous<i32> m_n_good_peaks{};
         isize m_n_channels;
         std::vector<f64> m_parameters_buffer;
         Array<f64> m_znccs; // (c,1,1,n)
@@ -700,6 +701,7 @@ namespace {
             const Grid& grid,
             const Patches& patches,
             const SpanContiguous<Vec<f64, 2>>& fitting_ranges,
+            const SpanContiguous<i32>& n_good_peaks,
             const SplineGridCubic<f64, 1>& phase_shift,
             const SplineGridCubic<f64, 1>& astigmatism_value,
             const SplineGridCubic<f64, 1>& astigmatism_angle,
@@ -708,7 +710,8 @@ namespace {
             m_metadata(metadata.stack),
             m_grid(grid),
             m_patches(patches),
-            m_fitting_ranges(fitting_ranges)
+            m_fitting_ranges(fitting_ranges),
+            m_n_good_peaks(n_good_peaks)
         {
             // Initialize and configure the optimization parameters.
             m_parameters = Parameters(metadata, phase_shift, astigmatism_value, astigmatism_angle, relative_bounds);
@@ -1171,6 +1174,7 @@ namespace {
             // Prepare the baselines and fitting range for the fitting.
             auto baseline = Baseline{};
             for (isize i{}; i < m_patches.n_images(); ++i) {
+                auto n_good_peaks = i32{};
                 auto fitting_range = baseline.fit_and_tune_fitting_range(
                     spectrum_n[i], m_patches.rho_vec(), ctf_images[i], {
                         .threshold = 1.2,
@@ -1186,7 +1190,8 @@ namespace {
                         // remove everything after the first node (+extra peaks to append). Of course, if the
                         // resolution range of the spectra is too low, the thickness may have no effect.
                         .thickness_um = effective_thickness(m_parameters.thickness(), m_metadata[i].angles),
-                    });
+                    }, &n_good_peaks);
+                m_n_good_peaks[i] = n_good_peaks;
 
                 // When fitting the thickness, include the entire right side of the spectrum
                 // to not be affected by an initial wrong thickness estimate.
@@ -1555,7 +1560,7 @@ namespace qn::ctf {
         const auto astigmatism_angle_spline = SplineGridCubic<f64, 1>(m_astigmatism_angle.span_1d());
 
         auto fitter = Fitter(
-            m_metadata, m_grid, m_patches, m_fitting_ranges.span_1d(),
+            m_metadata, m_grid, m_patches, m_fitting_ranges.span_1d(), m_n_good_peaks.span_1d(),
             phase_shift_spline, astigmatism_value_spline, astigmatism_angle_spline,
             relative_bounds
         );
@@ -1638,16 +1643,31 @@ namespace qn::ctf {
         const auto astigmatism_angle_spline = SplineGridCubic<f64, 1>(m_astigmatism_angle.span_1d());
 
         auto fitter = Fitter(
-            m_metadata, m_grid, m_patches, m_fitting_ranges.span_1d(),
+            m_metadata, m_grid, m_patches, m_fitting_ranges.span_1d(), m_n_good_peaks.span_1d(),
             phase_shift_spline, astigmatism_value_spline, astigmatism_angle_spline
         );
 
         fitter.plot_diagnostics(diagnostics_directory);
 
-        // Save the estimated resolution.
+        // Save the estimated resolution, and how many peaks it was measured from. A count of zero
+        // means the fitting range never got past the peaks that tune_fitting_range keeps regardless
+        // of their quality, so the resolution is that floor and the fitted parameters are the prior.
         const auto spacing = mean(m_metadata.spacing);
-        for (auto&& [image, fitting_range]: noa::zip(m_metadata.stack, m_fitting_ranges.span_1d()))
+        for (auto&& [image, fitting_range, n_good_peaks]: noa::zip(
+                 m_metadata.stack, m_fitting_ranges.span_1d(), m_n_good_peaks.span_1d())) {
             image.ctf_resolution = fftfreq_to_resolution(spacing, fitting_range[1]);
+            image.ctf_n_peaks = n_good_peaks;
+        }
+
+        const auto n_floor = std::ranges::count(m_n_good_peaks.span_1d(), 0);
+        if (n_floor > 0) {
+            Logger::warn(
+                "{} image(s) out of {} have no Thon-ring peak matching the CTF. For these, the estimated "
+                "resolution is the lower bound of the fitting range and the CTF comes from the search "
+                "prior, not from the image (see _qnCTFStatus=floor in the output metadata)",
+                n_floor, m_n_good_peaks.span_1d().ssize()
+            );
+        }
 
         save_plot_xy(
             m_metadata.stack | stdv::transform([](auto& s) { return s.index_file; }),

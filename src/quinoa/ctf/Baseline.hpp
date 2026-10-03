@@ -71,11 +71,18 @@ namespace qn::ctf {
         /// \param spectrum         Raw power spectrum (not background subtracted).
         /// \param fftfreq_range    Frequency range of the spectrum. The returned frequency is within this range.
         /// \param options          Tuning options.
+        /// \param[out] n_good_peaks If not null, set to the number of peaks whose NCC passed options.minimum_ncc.
+        ///                         This excludes the options.keep_first_nth_peaks peaks that are kept regardless
+        ///                         of their quality, and the options.n_extra_peaks_to_append peaks appended after
+        ///                         the last good one. Zero therefore means that no peak in the spectrum matched
+        ///                         the simulated CTF, i.e. the returned fitting range is the floor set by those
+        ///                         options, not a measurement.
         [[nodiscard]] auto tune_fitting_range(
             SpanContiguous<const f32> spectrum,
             const Vec<f64, 2>& fftfreq_range,
             const CTFIsotropic64& ctf,
-            const BaselineTuningOptions& options = {}
+            const BaselineTuningOptions& options = {},
+            i32* n_good_peaks = nullptr
         ) const -> Vec<f64, 2>;
 
         /// Fits the baseline and tune the fitting range, iteratively.
@@ -83,10 +90,11 @@ namespace qn::ctf {
             SpanContiguous<const f32> spectrum,
             const Vec<f64, 2>& fftfreq_range,
             const CTFIsotropic64& ctf,
-            const BaselineTuningOptions& options = {}
+            const BaselineTuningOptions& options = {},
+            i32* n_good_peaks = nullptr
         ) -> Vec<f64, 2> {
             fit(spectrum, fftfreq_range, ctf);
-            return tune_fitting_range(spectrum, fftfreq_range, ctf, options);
+            return tune_fitting_range(spectrum, fftfreq_range, ctf, options, n_good_peaks);
         }
 
         /// Samples the background on 1d spectrum.

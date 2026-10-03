@@ -37,6 +37,7 @@ namespace qn::ctf {
             m_astigmatism_value{Array<f64>(initial_astigmatism_resolution)},
             m_astigmatism_angle{Array<f64>(initial_astigmatism_resolution)},
             m_fitting_ranges{Array<Vec<f64, 2>>(patches.n_images())},
+            m_n_good_peaks{Array<i32>(patches.n_images())},
             m_angle_offsets{Vec<f64, 3>{}}
         {
             // TODO Look at metadata if it's already estimated?
@@ -60,6 +61,13 @@ namespace qn::ctf {
             return m_fitting_ranges.span_1d();
         }
 
+        /// Per-image number of Thon-ring peaks that matched the simulated CTF during the last tuning
+        /// of the fitting ranges. Zero means the image's fitting range is the floor set by the tuning
+        /// options rather than a measurement.
+        [[nodiscard]] auto n_good_peaks() const -> SpanContiguous<const i32> {
+            return m_n_good_peaks.span_1d();
+        }
+
     private:
         Metadata& m_metadata;
         const Grid& m_grid;
@@ -69,6 +77,7 @@ namespace qn::ctf {
         Array<f64> m_astigmatism_value{};
         Array<f64> m_astigmatism_angle{};
         Array<Vec<f64, 2>> m_fitting_ranges{};
+        Array<i32> m_n_good_peaks{};
         Vec<f64, 3> m_angle_offsets{};
     };
 }

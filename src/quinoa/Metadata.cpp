@@ -392,9 +392,20 @@ namespace qn {
                 constexpr auto FIELDS = std::array{
                     "_qnIndex", "_qnRotation", "_qnTilt", "_qnPitch", "_qnShiftX", "_qnShiftY",
                     "_qnDefocus", "_qnDefocusDelta", "_qnDefocusAngle", "_qnPhaseShift",
-                    "_qnCTFResolution", "_qnCTFScore",
+                    "_qnCTFResolution", "_qnCTFScore", "_qnCTFNPeaks", "_qnCTFStatus",
                     "_qnPreExposure", "_qnPostExposure", "_qnTimepoint", "_qnFrames",
                 };
+                // Columns added after the format was first published. They are written by this version,
+                // but a file written by an older one is still readable: the corresponding fields keep
+                // their default (ctf_n_peaks=-1, i.e. "not fitted").
+                constexpr auto IS_OPTIONAL = std::array{
+                    false, false, false, false, false, false,
+                    false, false, false, false,
+                    false, false, true, true,
+                    false, false, false, false,
+                };
+                static_assert(IS_OPTIONAL.size() == FIELDS.size());
+
                 auto column_indices = std::array<size_t, FIELDS.size()>{};
                 for (auto& e: column_indices)
                     e = std::numeric_limits<size_t>::max();
@@ -419,9 +430,9 @@ namespace qn {
                     if (is_field)
                         continue;
 
-                    // Check that every column name was specified.
+                    // Check that every required column name was specified.
                     for (size_t i{}; i < column_indices.size(); ++i) {
-                        check(column_indices[i] != std::numeric_limits<size_t>::max(),
+                        check(IS_OPTIONAL[i] or column_indices[i] != std::numeric_limits<size_t>::max(),
                               "Missing column \"{}\" from data_stack loop block",
                               FIELDS[i]);
                     }
@@ -460,18 +471,23 @@ namespace qn {
                         else if (index == column_indices[9])  parse_value(token, image.phase_shift);
                         else if (index == column_indices[10]) parse_value(token, image.ctf_resolution);
                         else if (index == column_indices[11]) parse_value(token, image.ctf_score);
-                        else if (index == column_indices[12]) parse_value(token, image.exposure[0]);
-                        else if (index == column_indices[13]) parse_value(token, image.exposure[1]);
-                        else if (index == column_indices[14]) parse_value(token, image.time);
-                        else if (index == column_indices[15]) parse_value(token, frame_path);
+                        else if (index == column_indices[12]) parse_value(token, image.ctf_n_peaks);
+                        // column_indices[13] is _qnCTFStatus; it is derived from _qnCTFNPeaks, so it is
+                        // written for the reader's benefit and ignored when read back.
+                        else if (index == column_indices[14]) parse_value(token, image.exposure[0]);
+                        else if (index == column_indices[15]) parse_value(token, image.exposure[1]);
+                        else if (index == column_indices[16]) parse_value(token, image.time);
+                        else if (index == column_indices[17]) parse_value(token, frame_path);
 
                         // Move to the next token, skipping any consecutive delimiters (filter equivalent)
                         start = line.find_first_not_of(DELIMITERS, end);
                         index++;
                     }
-                    check(index == FIELDS.size(),
+                    // Validate the row against the columns this file declares, not against the fields
+                    // this version knows about, so that files without the optional columns still read.
+                    check(index == current_index,
                           "Missing value in data_stack at line {}. {} values are expected per line, but got {}",
-                          line_number, FIELDS.size(), index);
+                          line_number, current_index, index);
 
                     // CTF-related changes.
                     image.defocus.astigmatism /= 2; // saved as (u-v), need (u-v)/2
@@ -548,6 +564,8 @@ namespace qn {
             "_qnPhaseShift        # deg\n"
             "_qnCTFResolution     # A\n"
             "_qnCTFScore          # ZNCC score\n"
+            "_qnCTFNPeaks         # number of Thon-ring peaks that matched the CTF (-1=not fitted)\n"
+            "_qnCTFStatus         # ok|floor|none; floor=no peak matched, so the CTF is the search prior\n"
             "_qnPreExposure       # e/A2\n"
             "_qnPostExposure      # e/A2\n"
             "_qnTimepoint         # collection time UID\n"
@@ -556,7 +574,7 @@ namespace qn {
 
         constexpr std::string_view FORMAT =
             "{:>3} {:>8.3f} {:>7.3f} {:>7.3f} {:>9.3f} {:>9.3f} "
-            "{:>9.5f} {:>9.5f} {:>7.2f} {:>7.2f} {:>6.2f} {:>5.2f} "
+            "{:>9.5f} {:>9.5f} {:>7.2f} {:>7.2f} {:>6.2f} {:>5.2f} {:>3} {:>5} "
             "{:>7.2f} {:>8.2f} {:>10} {}\n";
 
         // Save in the same order as in the input file and normalize the shifts.
@@ -568,7 +586,7 @@ namespace qn {
             fmt::format_to(std::back_inserter(buffer), FORMAT,
                 image.index_file, image.angles[0], image.angles[1], image.angles[2], image.shifts[1], image.shifts[0],
                 image.defocus.value, image.defocus.astigmatism * 2, noa::rad2deg(image.defocus.angle), noa::rad2deg(image.phase_shift),
-                image.ctf_resolution, image.ctf_score,
+                image.ctf_resolution, image.ctf_score, image.ctf_n_peaks, image.ctf_status(),
                 image.exposure[0], image.exposure[1], image.time, image.frames ? *image.frames : Path{}
             );
         }

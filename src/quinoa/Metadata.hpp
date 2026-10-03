@@ -44,6 +44,13 @@ namespace qn {
             /// ZNCC score from the CTF fitting, in A.
             f64 ctf_score{};
 
+            /// Number of Thon-ring peaks that matched the simulated CTF during the CTF fitting.
+            /// Negative means that the CTF fitting did not run (or predates this field), zero means that
+            /// no peak matched, in which case ctf_resolution is the floor set by the tuning options
+            /// (keep_first_nth_peaks + n_extra_peaks_to_append) at the fitted defocus, and the fitted
+            /// parameters come from the search prior rather than from the image.
+            i32 ctf_n_peaks{-1};
+
             /// Collection time-point.
             i64 time{};
 
@@ -67,6 +74,17 @@ namespace qn {
                     to_angle_range(angles[1]),
                     to_angle_range(angles[2])
                 };
+            }
+
+            /// Whether the CTF fitting matched any Thon-ring peak of this image.
+            /// "ok" means at least one peak matched the simulated CTF. "floor" means none did, so the
+            /// reported resolution is the lower bound of the fitting range and the reported defocus,
+            /// astigmatism and phase shift come from the search prior. "none" means the CTF fitting
+            /// did not run, or the metadata was read from a file written before this field existed.
+            [[nodiscard]] constexpr auto ctf_status() const noexcept -> std::string_view {
+                if (ctf_n_peaks < 0)
+                    return "none";
+                return ctf_n_peaks == 0 ? "floor" : "ok";
             }
         };
 

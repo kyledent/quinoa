@@ -344,8 +344,11 @@ namespace qn::ctf {
         SpanContiguous<const f32> spectrum,
         const Vec<f64, 2>& fftfreq_range,
         const CTFIsotropic64& ctf,
-        const BaselineTuningOptions& options
+        const BaselineTuningOptions& options,
+        i32* n_good_peaks
     ) const -> Vec<f64, 2> {
+        if (n_good_peaks != nullptr)
+            *n_good_peaks = 0;
         const auto thickness_modulation = ThicknessModulation<true>{
             .wavelength = ctf.wavelength(),
             .spacing = ctf.pixel_size(),
@@ -428,8 +431,12 @@ namespace qn::ctf {
                 n_consecutive_bad_peaks = 0;
                 n_recoveries++;
                 last_zero = i + 1;
+                if (n_good_peaks != nullptr)
+                    ++*n_good_peaks;
             } else {
                 last_zero = i + 1;
+                if (n_good_peaks != nullptr)
+                    ++*n_good_peaks;
             }
         }
 
