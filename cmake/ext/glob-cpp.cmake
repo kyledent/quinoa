@@ -1,6 +1,6 @@
 message(STATUS "glob: fetching static dependency...")
 set(glob_REPOSITORY https://github.com/thomasfrosio/glob-cpp)
-set(glob_TAG master)
+set(glob_TAG 18d507f17f6f093bf403d6b8701cfcda8e6b6805) # master
 
 message(STATUS "Repository: ${glob_REPOSITORY}")
 message(STATUS "Git tag: ${glob_TAG}")
