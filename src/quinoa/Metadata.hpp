@@ -46,9 +46,10 @@ namespace qn {
 
             /// Number of Thon-ring peaks that matched the simulated CTF during the CTF fitting.
             /// Negative means that the CTF fitting did not run (or predates this field), zero means that
-            /// no peak matched, in which case ctf_resolution is the floor set by the tuning options
-            /// (keep_first_nth_peaks + n_extra_peaks_to_append) at the fitted defocus, and the fitted
-            /// parameters come from the search prior rather than from the image.
+            /// no peak matched, in which case ctf_resolution is a floor: the CTF zero at (0-based) index
+            /// keep_first_nth_peaks, at the fitted defocus, since the pass that writes the resolution
+            /// appends no extra peaks. The fitted parameters then come from the search prior rather than
+            /// from the image.
             i32 ctf_n_peaks{-1};
 
             /// Collection time-point.
